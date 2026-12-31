@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>มีเรื่องจะบอก</title>
+<meta name="claude:search" content="เว็บบอกรักสไตล์พิกเซลอาร์ต มีหัวใจพิกเซล ปุ่มตอบรับ และปุ่มปฏิเสธที่วิ่งหนีเมื่อจะกด">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai+Looped:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#ffd9e6;--card:#fff7fa;--ink:#4a1942;--red:#ff3b6b;--mint:#8fe3c8;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#241036;--card:#3a1b52;--ink:#ffe3ee;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#241036;--card:#3a1b52;--ink:#ffe3ee;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);display:grid;place-items:center;overflow:hidden;font-family:'IBM Plex Sans Thai Looped',Tahoma,sans-serif}
+canvas{image-rendering:pixelated;max-width:100%}
+main{background:var(--card);border:6px solid var(--ink);box-shadow:10px 10px 0 var(--ink);width:min(86vw,420px);padding:28px 12px;text-align:center}
+h1{margin:14px 0;min-height:60px}
+.row{display:flex;gap:20px;justify-content:center;align-items:center;min-height:90px}
+button{border:4px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:6px 16px;cursor:pointer;line-height:0;background:var(--mint)}
+button:focus-visible{outline:4px dashed var(--red);outline-offset:4px}
+#yes{background:var(--red)}
+#no{touch-action:none}
+#no.run{position:fixed;z-index:5;transition:left .15s steps(4),top .15s steps(4)}
+.fall{position:fixed;top:-40px;animation:fall linear forwards;pointer-events:none}
+@keyframes fall{to{transform:translateY(110vh)}}
+#heart{animation:beat 1s steps(2) infinite}
+@keyframes beat{50%{transform:scale(1.1)}}
+@media(prefers-reduced-motion:reduce){#heart{animation:none}.fall{display:none}}
+</style>
+</head>
+<body>
+<main>
+  <canvas id="heart"></canvas>
+  <h1 id="title"></h1>
+  <div id="sub"></div>
+  <div class="row" id="row">
+    <button id="yes" aria-label="ตกลง"></button>
+    <button id="no" aria-label="ไม่เอา"></button>
+  </div>
+</main>
+<script>
+// แก้ข้อความตรงนี้ได้เลย
+const TEXT = {
+  title: 'เป็นแฟนกันนะ?',
+  sub: 'เลือกได้แค่รอบเดียวนะ',
+  yes: 'ตกลง',
+  no: 'ไม่เอา',
+  doneTitle: 'ตกลงแล้วนะ',
+  doneSub: 'จากนี้จะดูแลอย่างดีเลย',
+  taunts: ['ไม่เอา','คิดดีๆ','บอกให้คิดดีๆ','พอเถอะ','เลิกกดได้แล้วนะ']
+};
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// วาดข้อความขนาดเล็กแล้วขยาย ให้ตัวหนังสือไทยเป็นพิกเซล
+function pixelText(el, text, scale, color){
+  const font = "600 15px 'IBM Plex Sans Thai Looped', Tahoma, sans-serif";
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  x.font = font;
+  c.width = Math.ceil(x.measureText(text).width) + 4; c.height = 26;
+  x.font = font; x.fillStyle = color; x.textBaseline = 'alphabetic';
+  x.fillText(text, 2, 19);
+  const d = x.getImageData(0,0,c.width,c.height);
+  for(let i=3;i<d.data.length;i+=4) d.data[i] = d.data[i] > 100 ? 255 : 0;
+  x.putImageData(d,0,0);
+  c.style.width = c.width*scale+'px';
+  c.setAttribute('role','img'); c.setAttribute('aria-label',text);
+  el.replaceChildren(c);
+}
+const MAP = ['.XX...XX.','XWWX.XXXX','XWXXXXXXX','XXXXXXXXX','.XXXXXXX.','..XXXXX..','...XXX...','....X....'];
+function heart(c, size){
+  c.width = 9; c.height = 8; c.style.width = size+'px';
+  const x = c.getContext('2d');
+  MAP.forEach((r,j)=>[...r].forEach((p,i)=>{
+    if(p==='.') return;
+    x.fillStyle = p==='W' ? '#fff' : '#ff3b6b'; x.fillRect(i,j,1,1);
+  }));
+}
+let done = false, count = 0, last = 0;
+function draw(){
+  pixelText($('title'), done?TEXT.doneTitle:TEXT.title, 2.4, css('--ink'));
+  pixelText($('sub'), done?TEXT.doneSub:TEXT.sub, 1.5, css('--ink'));
+  if(!done){
+    pixelText($('yes'), TEXT.yes, 2, '#fff');
+    pixelText($('no'), TEXT.taunts[count % TEXT.taunts.length], 1.6, '#4a1942');
+  }
+}
+function flee(e){
+  e.preventDefault();
+  if(done || Date.now()-last < 200) return;
+  last = Date.now(); count++;
+  const b = $('no');
+  if(!b.classList.contains('run')){
+    const r = b.getBoundingClientRect();
+    b.style.left = r.left+'px'; b.style.top = r.top+'px';
+    b.classList.add('run'); document.body.appendChild(b);
+  }
+  draw();
+  $('yes').style.transform = 'scale(' + Math.min(1+count*.07, 1.6) + ')';
+  const w = innerWidth - b.offsetWidth - 24, h = innerHeight - b.offsetHeight - 80;
+  const y = $('yes').getBoundingClientRect();
+  let l, t, n = 0;
+  do{
+    l = 12 + Math.random()*w; t = 40 + Math.random()*h; n++;
+  }while(n<60 && ((l < y.right+30 && l+b.offsetWidth > y.left-30 && t < y.bottom+30 && t+b.offsetHeight > y.top-30)
+        || (e.clientX && Math.hypot(l-e.clientX, t-e.clientY) < 130)));
+  b.style.left = l+'px'; b.style.top = t+'px';
+}
+['pointerenter','pointerdown','click','focus'].forEach(ev=>$('no').addEventListener(ev,flee));
+$('yes').addEventListener('click',()=>{
+  done = true; $('no').remove(); $('row').remove(); draw();
+  for(let i=0;i<50;i++){
+    const c = document.createElement('canvas');
+    heart(c, 16+Math.random()*24); c.className = 'fall';
+    c.style.left = Math.random()*95+'vw';
+    c.style.animationDuration = 2+Math.random()*3+'s';
+    c.style.animationDelay = Math.random()*2+'s';
+    c.onanimationend = ()=>c.remove();
+    document.body.appendChild(c);
+  }
+});
+heart($('heart'), 120);
+draw();
+document.fonts.load("600 15px 'IBM Plex Sans Thai Looped'", 'รัก').then(draw, draw);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+</script>
+</body>
+</html>
